@@ -1,5 +1,5 @@
-#######        CELL 1      #######
-####### COMMON HELPER CELL #######
+############################        CELL 1      ############################
+############################ COMMON HELPER CELL ############################
 
 from pyspark.sql import functions as F
 
@@ -107,8 +107,8 @@ def validate_empty_columns(df):
 
 
 
-#######            CELL n             #######
-####### PER-USE-CASE SQL & EXECUTION  #######
+############################            CELL n             ############################
+############################ PER-USE-CASE SQL & EXECUTION  ############################
 
 
 cell_title = "CNVXX - XXXXXX - XXXXX - Cell XXX -  XXXXXXXXXXXXXXXXXXXXXXXXXXX"
