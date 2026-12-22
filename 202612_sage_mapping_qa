@@ -8,7 +8,7 @@ from collections import Counter
 
 
 # ============================================================
-# 1. RUN EXTRACTION
+# Cell 1. Stage 1. RUN EXTRACTION
 # ============================================================
 
 def run_extraction(sql, name, preview_rows=1000):
@@ -28,7 +28,7 @@ def run_extraction(sql, name, preview_rows=1000):
 
 
 # ============================================================
-# 2. VALIDATE SCHEMA
+# Cell 1. Stage 2. VALIDATE SCHEMA
 # ============================================================
 
 def validate_schema(df, expected):
@@ -124,7 +124,7 @@ def validate_schema(df, expected):
 
 
 # ============================================================
-# 3. VALIDATE EMPTY COLUMNS
+# Cell 1. Stage 3. VALIDATE EMPTY COLUMNS
 # ============================================================
 
 def validate_empty_columns(df):
@@ -204,6 +204,10 @@ def validate_empty_columns(df):
 
 ############################            CELL n             ############################
 ############################ PER-USE-CASE SQL & EXECUTION  ############################
+
+# 1. Define sql in Spark SQL for the actual extraction.
+
+# 2. (Optional) define  
 
 
 cell_title = "CNVXX - XXXXXX - XXXXX - Cell XXX -  XXXXXXXXXXXXXXXXXXXXXXXXXXX"
