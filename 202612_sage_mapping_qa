@@ -1,39 +1,55 @@
 ############################        CELL 1      ############################
 ############################ COMMON HELPER CELL ############################
 
+
+
 from pyspark.sql import functions as F
-
-
 from collections import Counter
 
 
+# ============================================================
+# 1. RUN EXTRACTION
+# ============================================================
+
 def run_extraction(sql, name, preview_rows=1000):
     """
-    Run a SQL extraction, print its total row count,
-    and display up to 1,000 rows.
+    Run a SQL extraction and print its total row count.
+    Return the DataFrame for display and validation.
     """
 
     df = spark.sql(sql)
 
     row_count = df.count()
 
-    print(f"{name}")
+    print(f"\n{name}")
     print(f"Total rows: {row_count:,}")
-
-    #display(df.limit(preview_rows))
 
     return df
 
 
-
+# ============================================================
+# 2. VALIDATE SCHEMA
+# ============================================================
 
 def validate_schema(df, expected):
-    """Compare actual and expected column names, counts and order."""
+    """
+    Compare actual and expected column names, counts and order.
 
-    actual = df.columns
+    Also report duplicate column names and their positions.
+    Does not modify the DataFrame.
+    """
 
-    expected = [col.strip() for col in expected]
-    actual = [col.strip() for col in actual]
+    actual = [col.strip() for col in df.columns]
+
+    # Accept either a multiline string or a list of column names.
+    if isinstance(expected, str):
+        expected = expected.strip().splitlines()
+
+    expected = [
+        col.strip().rstrip(",").strip()
+        for col in expected
+        if col.strip()
+    ]
 
     expected_counts = Counter(expected)
     actual_counts = Counter(actual)
@@ -41,69 +57,148 @@ def validate_schema(df, expected):
     missing = list((expected_counts - actual_counts).elements())
     unexpected = list((actual_counts - expected_counts).elements())
 
-    print("\nSCHEMA VALIDATION")
+    print("\n" + "=" * 60)
+    print("SCHEMA VALIDATION")
+    print("=" * 60)
+
     print(f"Expected columns: {len(expected)}")
     print(f"Actual columns:   {len(actual)}")
 
+    # --------------------------------------------------------
+    # Check duplicate column names
+    # --------------------------------------------------------
+
+    duplicates = {
+        name: count
+        for name, count in actual_counts.items()
+        if count > 1
+    }
+
+    if duplicates:
+        print("\nWARNING: Duplicate column names detected:")
+
+        for name, count in duplicates.items():
+            positions = [
+                i + 1
+                for i, col in enumerate(actual)
+                if col == name
+            ]
+
+            print(
+                f"  {name}: {count} occurrences "
+                f"(positions {positions})"
+            )
+    else:
+        print("\nPASS: No duplicate column names.")
+
+    # --------------------------------------------------------
+    # Compare expected and actual schema
+    # --------------------------------------------------------
+
     if actual == expected:
-        print("PASS: Column names and order match exactly.")
+        print("\nPASS: Column names and order match exactly.")
         return True
 
-    print("FAIL: Schema mismatch detected.")
+    print("\nFAIL: Schema mismatch detected.")
 
     if missing:
-        print(f"Missing columns: {missing}")
+        print(f"\nMissing columns: {missing}")
 
     if unexpected:
-        print(f"Unexpected columns: {unexpected}")
+        print(f"\nUnexpected columns: {unexpected}")
 
     print("\nPOSITIONAL COMPARISON")
 
     for i in range(max(len(expected), len(actual))):
+
         exp = expected[i] if i < len(expected) else "<MISSING>"
         act = actual[i] if i < len(actual) else "<MISSING>"
 
         if exp != act:
-            print(f"Position {i + 1}: Expected '{exp}' | Actual '{act}'")
+            print(
+                f"Position {i + 1}: "
+                f"Expected '{exp}' | Actual '{act}'"
+            )
 
     return False
 
+
+# ============================================================
+# 3. VALIDATE EMPTY COLUMNS
+# ============================================================
+
 def validate_empty_columns(df):
-    """Identify columns containing only NULL or empty strings."""
+    """
+    Identify columns containing only NULL or empty strings.
 
-    print("\nEMPTY COLUMN VALIDATION")
-    print(f"Total columns: {len(df.columns)}")
+    Handles duplicate column names safely using temporary
+    positional aliases.
 
-    # Count non-empty values in every column in a single aggregation
-    counts = df.agg(*[
+    Does not modify the original DataFrame.
+    """
+
+    print("\n" + "=" * 60)
+    print("EMPTY COLUMN VALIDATION")
+    print("=" * 60)
+
+    column_names = df.columns
+
+    print(f"Total columns: {len(column_names)}")
+
+    # --------------------------------------------------------
+    # Temporarily assign unique column names by position.
+    # This avoids ambiguous references when names are duplicated.
+    # The original DataFrame is not modified.
+    # --------------------------------------------------------
+
+    temp_names = [
+        f"_qa_col_{i}"
+        for i in range(len(column_names))
+    ]
+
+    temp_df = df.toDF(*temp_names)
+
+    # --------------------------------------------------------
+    # Count non-empty values in every column.
+    # NULL and empty strings are treated as empty.
+    # --------------------------------------------------------
+
+    counts = temp_df.agg(*[
         F.count(
             F.when(
-                F.col(f"`{col.replace('`', '``')}`").isNotNull() &
-                (F.col(f"`{col.replace('`', '``')}`").cast("string") != ""),
+                F.col(temp_name).isNotNull() &
+                (F.col(temp_name).cast("string") != ""),
                 1
             )
-        ).alias(f"c_{i}")
-        for i, col in enumerate(df.columns)
+        ).alias(f"count_{i}")
+
+        for i, temp_name in enumerate(temp_names)
     ]).first()
 
+    # --------------------------------------------------------
+    # Identify entirely empty columns.
+    # Include positions to distinguish duplicate names.
+    # --------------------------------------------------------
+
     empty_columns = [
-        col for i, col in enumerate(df.columns)
+        (i + 1, original_name)
+        for i, original_name in enumerate(column_names)
         if counts[i] == 0
     ]
 
     if not empty_columns:
-        print("PASS: No entirely empty columns detected.")
+        print("\nPASS: No entirely empty columns detected.")
         return True
 
-    print(f"FAIL: {len(empty_columns)} entirely empty columns detected.")
+    print(
+        f"\nFAIL: {len(empty_columns)} "
+        "entirely empty columns detected."
+    )
 
-    for col in empty_columns:
-        print(f"  - {col}")
+    for position, name in empty_columns:
+        print(f" - Position {position}: {name}")
 
     return False
-    
-
-
 
 
 
