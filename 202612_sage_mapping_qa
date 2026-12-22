@@ -1,0 +1,140 @@
+#######        CELL 1      #######
+####### COMMON HELPER CELL #######
+
+from pyspark.sql import functions as F
+
+
+from collections import Counter
+
+
+def run_extraction(sql, name, preview_rows=1000):
+    """
+    Run a SQL extraction, print its total row count,
+    and display up to 1,000 rows.
+    """
+
+    df = spark.sql(sql)
+
+    row_count = df.count()
+
+    print(f"{name}")
+    print(f"Total rows: {row_count:,}")
+
+    #display(df.limit(preview_rows))
+
+    return df
+
+
+
+
+def validate_schema(df, expected):
+    """Compare actual and expected column names, counts and order."""
+
+    actual = df.columns
+
+    expected = [col.strip() for col in expected]
+    actual = [col.strip() for col in actual]
+
+    expected_counts = Counter(expected)
+    actual_counts = Counter(actual)
+
+    missing = list((expected_counts - actual_counts).elements())
+    unexpected = list((actual_counts - expected_counts).elements())
+
+    print("\nSCHEMA VALIDATION")
+    print(f"Expected columns: {len(expected)}")
+    print(f"Actual columns:   {len(actual)}")
+
+    if actual == expected:
+        print("PASS: Column names and order match exactly.")
+        return True
+
+    print("FAIL: Schema mismatch detected.")
+
+    if missing:
+        print(f"Missing columns: {missing}")
+
+    if unexpected:
+        print(f"Unexpected columns: {unexpected}")
+
+    print("\nPOSITIONAL COMPARISON")
+
+    for i in range(max(len(expected), len(actual))):
+        exp = expected[i] if i < len(expected) else "<MISSING>"
+        act = actual[i] if i < len(actual) else "<MISSING>"
+
+        if exp != act:
+            print(f"Position {i + 1}: Expected '{exp}' | Actual '{act}'")
+
+    return False
+
+def validate_empty_columns(df):
+    """Identify columns containing only NULL or empty strings."""
+
+    print("\nEMPTY COLUMN VALIDATION")
+    print(f"Total columns: {len(df.columns)}")
+
+    # Count non-empty values in every column in a single aggregation
+    counts = df.agg(*[
+        F.count(
+            F.when(
+                F.col(f"`{col.replace('`', '``')}`").isNotNull() &
+                (F.col(f"`{col.replace('`', '``')}`").cast("string") != ""),
+                1
+            )
+        ).alias(f"c_{i}")
+        for i, col in enumerate(df.columns)
+    ]).first()
+
+    empty_columns = [
+        col for i, col in enumerate(df.columns)
+        if counts[i] == 0
+    ]
+
+    if not empty_columns:
+        print("PASS: No entirely empty columns detected.")
+        return True
+
+    print(f"FAIL: {len(empty_columns)} entirely empty columns detected.")
+
+    for col in empty_columns:
+        print(f"  - {col}")
+
+    return False
+    
+
+
+
+
+
+#######            CELL n             #######
+####### PER-USE-CASE SQL & EXECUTION  #######
+
+
+cell_title = "CNVXX - XXXXXX - XXXXX - Cell XXX -  XXXXXXXXXXXXXXXXXXXXXXXXXXX"
+# format: cell_title = "CNV16 - Customer - Transformations - Cell D12 -  Extraction Criteria for Customer"
+
+sql = """
+
+"""
+
+df = run_extraction(sql, cell_title)
+############ RUN EXTRACTION/TEST        #############
+df = run_extraction(
+    sql,
+    cell_title
+)
+
+display(df.limit(1000))
+
+
+############ OPTION: RUN SCHEMA CHECK   #############
+EXPECTED_COLUMNS = """
+COLUMN1
+COLUMN2
+COLUMN3
+""".strip().splitlines()
+
+validate_schema(df,EXPECTED_COLUMNS)
+
+validate_empty_columns(df)
